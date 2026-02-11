@@ -1,161 +1,101 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { Product } from '../types'
+import { productsApi } from '../services/api'
 
 export const useProductStore = defineStore('products', () => {
-  const products = ref<Product[]>([
-    {
-      id: '1',
-      name: 'Espresso',
-      price: 2.50,
-      category: 'Coffee',
-      image: '☕',
-      stock: 100,
-      description: 'Rich and bold espresso shot'
-    },
-    {
-      id: '2',
-      name: 'Cappuccino',
-      price: 3.50,
-      category: 'Coffee',
-      image: '☕',
-      stock: 100,
-      description: 'Creamy cappuccino with foam'
-    },
-    {
-      id: '3',
-      name: 'Latte',
-      price: 4.00,
-      category: 'Coffee',
-      image: '☕',
-      stock: 100,
-      description: 'Smooth and creamy latte'
-    },
-    {
-      id: '4',
-      name: 'Croissant',
-      price: 3.00,
-      category: 'Pastry',
-      image: '🥐',
-      stock: 50,
-      description: 'Buttery and flaky croissant'
-    },
-    {
-      id: '5',
-      name: 'Muffin',
-      price: 2.50,
-      category: 'Pastry',
-      image: '🧁',
-      stock: 50,
-      description: 'Fresh baked muffin'
-    },
-    {
-      id: '6',
-      name: 'Bagel',
-      price: 2.00,
-      category: 'Pastry',
-      image: '🥯',
-      stock: 40,
-      description: 'Toasted bagel with cream cheese'
-    },
-    {
-      id: '7',
-      name: 'Green Tea',
-      price: 2.50,
-      category: 'Tea',
-      image: '🍵',
-      stock: 80,
-      description: 'Refreshing green tea'
-    },
-    {
-      id: '8',
-      name: 'Sandwich',
-      price: 6.50,
-      category: 'Food',
-      image: '🥪',
-      stock: 30,
-      description: 'Fresh deli sandwich'
-    },
-    {
-      id: '9',
-      name: 'Salad',
-      price: 7.00,
-      category: 'Food',
-      image: '🥗',
-      stock: 25,
-      description: 'Healthy garden salad'
-    },
-    {
-      id: '10',
-      name: 'Smoothie',
-      price: 5.00,
-      category: 'Beverage',
-      image: '🥤',
-      stock: 60,
-      description: 'Fresh fruit smoothie'
-    },
-    {
-      id: '11',
-      name: 'Cookie',
-      price: 1.50,
-      category: 'Pastry',
-      image: '🍪',
-      stock: 100,
-      description: 'Chocolate chip cookie'
-    },
-    {
-      id: '12',
-      name: 'Cake Slice',
-      price: 4.50,
-      category: 'Pastry',
-      image: '🍰',
-      stock: 20,
-      description: 'Delicious cake slice'
-    }
-  ])
+  const products = ref<Product[]>([])
+  const loading = ref(false)
+  const error = ref<string | null>(null)
 
   const categories = computed(() => {
     const cats = new Set(products.value.map(p => p.category))
     return ['All', ...Array.from(cats)]
   })
 
+  const fetchProducts = async () => {
+    loading.value = true
+    error.value = null
+    try {
+      const data = await productsApi.getAll()
+      // Convert numeric IDs to strings
+      products.value = data.map(p => ({
+        ...p,
+        id: p.id.toString()
+      }))
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : 'Failed to fetch products'
+      // Fallback to empty array instead of hardcoded data
+      products.value = []
+    } finally {
+      loading.value = false
+    }
+  }
+
   const getProductById = (id: string) => {
     return products.value.find(p => p.id === id)
   }
 
-  const updateStock = (id: string, quantity: number) => {
-    const product = products.value.find(p => p.id === id)
-    if (product) {
-      product.stock -= quantity
+  const updateStock = async (id: string, quantity: number) => {
+    try {
+      const product = products.value.find(p => p.id === id)
+      if (product) {
+        const newStock = product.stock - quantity
+        const updated = await productsApi.update(id, { stock: newStock })
+        // Update local state
+        const index = products.value.findIndex(p => p.id === id)
+        if (index !== -1) {
+          products.value[index] = { ...updated, id: updated.id.toString() }
+        }
+      }
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : 'Failed to update stock'
     }
   }
 
-  const addProduct = (product: Omit<Product, 'id'>) => {
-    const newProduct: Product = {
-      ...product,
-      id: Date.now().toString()
-    }
-    products.value.push(newProduct)
-    return newProduct
-  }
-
-  const updateProduct = (id: string, updates: Partial<Product>) => {
-    const index = products.value.findIndex(p => p.id === id)
-    if (index !== -1) {
-      products.value[index] = { ...products.value[index], ...updates }
+  const addProduct = async (product: Omit<Product, 'id'>) => {
+    try {
+      const newProduct = await productsApi.create(product)
+      products.value.push({ ...newProduct, id: newProduct.id.toString() })
+      return newProduct
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : 'Failed to add product'
+      throw e
     }
   }
 
-  const deleteProduct = (id: string) => {
-    const index = products.value.findIndex(p => p.id === id)
-    if (index !== -1) {
-      products.value.splice(index, 1)
+  const updateProduct = async (id: string, updates: Partial<Product>) => {
+    try {
+      const updated = await productsApi.update(id, updates)
+      const index = products.value.findIndex(p => p.id === id)
+      if (index !== -1) {
+        products.value[index] = { ...updated, id: updated.id.toString() }
+      }
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : 'Failed to update product'
+      throw e
+    }
+  }
+
+  const deleteProduct = async (id: string) => {
+    try {
+      await productsApi.delete(id)
+      const index = products.value.findIndex(p => p.id === id)
+      if (index !== -1) {
+        products.value.splice(index, 1)
+      }
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : 'Failed to delete product'
+      throw e
     }
   }
 
   return {
     products,
     categories,
+    loading,
+    error,
+    fetchProducts,
     getProductById,
     updateStock,
     addProduct,

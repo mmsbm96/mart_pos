@@ -42,7 +42,7 @@
           >
             <span class="text-xl">👤</span>
             <div class="text-sm text-left">
-              <p class="font-semibold text-gray-800">{{ cashierStore.currentCashier.name }}</p>
+              <p class="font-semibold text-gray-800">{{ cashierStore.currentCashier?.name }}</p>
               <p class="text-gray-500 text-xs">{{ currentTime }}</p>
             </div>
             <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -135,9 +135,14 @@ const updateTime = () => {
 
 let timeInterval: number
 
-onMounted(() => {
+onMounted(async () => {
   updateTime()
   timeInterval = window.setInterval(updateTime, 1000)
+  
+  // Fetch cashiers from API
+  await cashierStore.fetchCashiers()
+  // Fetch orders from API
+  await cartStore.fetchOrders()
 })
 
 onUnmounted(() => {
